@@ -1,0 +1,26 @@
+{
+  "name": "@resound/db",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema/index.ts"
+  },
+  "scripts": {
+    "build": "tsc --noEmit",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "drizzle-kit": "drizzle-kit"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.38.0",
+    "postgres": "^3.0.0"
+  },
+  "devDependencies": {
+    "@resound/config": "workspace:*",
+    "@types/node": "^20.0.0",
+    "drizzle-kit": "^0.30.0",
+    "typescript": "^5.0.0"
+  }
+}
