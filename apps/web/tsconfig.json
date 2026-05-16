@@ -1,0 +1,22 @@
+{
+  "extends": "@resound/config/tsconfig/next",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"],
+      "@resound/db": ["../../packages/db/src/index.ts"],
+      "@resound/db/*": ["../../packages/db/src/*"],
+      "@resound/types": ["../../packages/types/src/index.ts"],
+      "@resound/types/*": ["../../packages/types/src/*"],
+      "@resound/config/*": ["../../packages/config/*"]
+    }
+  },
+  "include": [
+    "next-env.d.ts",
+    "next.config.ts",
+    "**/*.ts",
+    "**/*.tsx",
+    ".next/types/**/*.ts"
+  ],
+  "exclude": ["node_modules"]
+}
