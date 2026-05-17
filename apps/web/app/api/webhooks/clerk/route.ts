@@ -166,7 +166,7 @@ async function deleteMembership(data: Record<string, unknown>) {
 }
 
 export async function POST(req: Request) {
-  const webhookSecret = process.env.CLERK_WEBHOOK_SECRET;
+  const webhookSecret = process.env.CLERK_WEBHOOK_SECRET?.trim();
   if (!webhookSecret) {
     return new Response('Missing CLERK_WEBHOOK_SECRET', { status: 500 });
   }
@@ -190,7 +190,8 @@ export async function POST(req: Request) {
     return new Response('Invalid payload', { status: 400 });
   }
 
-  switch (evt.type) {
+  try {
+    switch (evt.type) {
     case 'user.created':
     case 'user.updated':
       await upsertUser(evt.data);
@@ -221,6 +222,12 @@ export async function POST(req: Request) {
     case 'organizationMembership.deleted':
       await deleteMembership(evt.data);
       break;
+    default:
+      break;
+    }
+  } catch (error) {
+    console.error('[webhook] handler error', evt.type, error);
+    return new Response('Webhook handler failed', { status: 500 });
   }
 
   return new Response('ok', { status: 200 });
