@@ -31,9 +31,10 @@ export class MockVoiceConnector implements VoiceConnector {
     };
   }
 
-  async placeCall(_params: VoiceCallParams): Promise<CallResult> {
+  async placeCall(params: VoiceCallParams): Promise<CallResult> {
+    const toDigits = params.to.replace(/\D/g, '') || 'unknown';
     return {
-      callId: `mock-call-${Date.now()}`,
+      callId: `mock-call-${toDigits}-${Date.now()}`,
       status: 'initiated',
     };
   }

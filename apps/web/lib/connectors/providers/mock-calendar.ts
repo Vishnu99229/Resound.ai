@@ -66,22 +66,26 @@ export class MockCalendarConnector implements CalendarConnector {
     };
   }
 
-  async getAvailability(_start: Date, _end: Date): Promise<TimeSlot[]> {
-    return buildMockSlots();
+  async getAvailability(start: Date, end: Date): Promise<TimeSlot[]> {
+    const slots = buildMockSlots().filter(
+      (slot) => slot.start >= start && slot.start <= end,
+    );
+    return slots.length > 0 ? slots : buildMockSlots();
   }
 
-  async bookSlot(slot: TimeSlot, _details: BookingDetails): Promise<BookingResult> {
+  async bookSlot(slot: TimeSlot, details: BookingDetails): Promise<BookingResult> {
     const eventId = `mock-event-${Date.now()}`;
+    const email = encodeURIComponent(details.attendeeEmail);
     return {
       eventId,
-      link: `https://cal.mock/meeting/${eventId}`,
-      meetingUrl: `https://cal.mock/meeting/${eventId}`,
+      link: `https://cal.mock/meeting/${eventId}?attendee=${email}`,
+      meetingUrl: `https://cal.mock/meeting/${eventId}?attendee=${email}`,
       start: slot.start,
       end: slot.end,
     };
   }
 
-  async cancelBooking(_eventId: string): Promise<{ success: boolean }> {
-    return { success: true };
+  async cancelBooking(eventId: string): Promise<{ success: boolean }> {
+    return { success: eventId.length > 0 };
   }
 }
