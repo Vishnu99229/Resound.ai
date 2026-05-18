@@ -15,6 +15,20 @@
       "when": 1778929712808,
       "tag": "0001_rls_setup",
       "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1778929712809,
+      "tag": "0002_connections",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1778929712810,
+      "tag": "0003_connections_rls",
+      "breakpoints": false
     }
   ]
 }

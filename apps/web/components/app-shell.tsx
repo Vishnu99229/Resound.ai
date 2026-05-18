@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { OrganizationSwitcher, UserButton } from '@clerk/nextjs';
 
 import { Separator } from '@/components/ui/separator';
@@ -10,19 +12,28 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { TRPCProvider } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 
 const navItems = [
-  { label: 'Dashboard', active: true, disabled: false },
-  { label: 'Contacts', active: false, disabled: true, tooltip: 'Coming in Phase 2' },
+  { label: 'Dashboard', href: '/dashboard', disabled: false },
+  { label: 'Connections', href: '/settings/connections', disabled: false },
+  {
+    label: 'Contacts',
+    href: '#',
+    disabled: true,
+    tooltip: 'Coming in Phase 2',
+  },
   {
     label: 'Campaigns',
-    active: false,
+    href: '#',
     disabled: true,
     tooltip: 'Coming in Phase 3',
   },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+
   return (
     <TRPCProvider>
       <TooltipProvider>
@@ -49,12 +60,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       <TooltipContent>{item.tooltip}</TooltipContent>
                     </Tooltip>
                   ) : (
-                    <div
+                    <Link
                       key={item.label}
-                      className="rounded-md bg-secondary px-3 py-2 text-sm font-medium"
+                      href={item.href}
+                      className={cn(
+                        'block rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent',
+                        pathname === item.href ||
+                          (item.href !== '/dashboard' &&
+                            pathname.startsWith(item.href))
+                          ? 'bg-secondary'
+                          : 'text-muted-foreground',
+                      )}
                     >
                       {item.label}
-                    </div>
+                    </Link>
                   ),
                 )}
               </nav>
