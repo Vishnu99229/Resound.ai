@@ -1,5 +1,6 @@
 import type { BaseConnector } from '../interfaces/base';
 import type { ConnectionType, CredentialField } from '../interfaces/types';
+import { HubSpotConnector } from './hubspot';
 import { MockCalendarConnector } from './mock-calendar';
 import { MockCrmConnector } from './mock-crm';
 import { MockEspConnector } from './mock-esp';
@@ -32,6 +33,23 @@ export const PROVIDER_REGISTRY: Record<string, ProviderDefinition> = {
       },
     ],
     factory: () => new MockCrmConnector(),
+  },
+  hubspot: {
+    name: 'hubspot',
+    displayName: 'HubSpot',
+    type: 'crm',
+    description:
+      'Connect your HubSpot CRM to sync contacts, companies, and deals.',
+    credentialFields: [
+      {
+        name: 'accessToken',
+        label: 'Private App Access Token',
+        type: 'password',
+        required: true,
+        placeholder: 'pat-na1-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',
+      },
+    ],
+    factory: () => new HubSpotConnector(),
   },
   'mock-esp': {
     name: 'mock-esp',

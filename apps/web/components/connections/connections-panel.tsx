@@ -13,6 +13,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { SyncButton } from '@/components/connections/sync-button';
 import { getCategoryLabel } from '@/lib/connectors/category-display';
 import { trpc } from '@/lib/trpc/client';
 
@@ -69,6 +70,9 @@ export function ConnectionsPanel() {
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
+                    {conn.type === 'crm' && (
+                      <SyncButton connectionId={conn.id} />
+                    )}
                     <Badge
                       variant={conn.status === 'active' ? 'secondary' : 'destructive'}
                     >

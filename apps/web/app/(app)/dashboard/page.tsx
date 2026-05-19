@@ -10,15 +10,18 @@ import {
 } from '@/components/ui/card';
 import { createCaller } from '@/lib/trpc/server';
 
-const stats = [
-  { label: 'Contacts', value: '0' },
-  { label: 'Active campaigns', value: '0' },
-  { label: 'Meetings booked', value: '0' },
-];
-
 export default async function DashboardPage() {
   const caller = await createCaller();
-  const org = await caller.org.current();
+  const [org, contactStats] = await Promise.all([
+    caller.org.current(),
+    caller.contacts.stats(),
+  ]);
+
+  const stats = [
+    { label: 'Contacts', value: String(contactStats.totalContacts) },
+    { label: 'Active campaigns', value: '0' },
+    { label: 'Meetings booked', value: '0' },
+  ];
 
   return (
     <div className="space-y-6">
@@ -26,12 +29,15 @@ export default async function DashboardPage() {
         <CardHeader>
           <CardTitle>Welcome to Resound, {org.name}</CardTitle>
           <CardDescription>
-            Connect your CRM, email sender, or custom API to get started.
+            Connect your CRM, sync contacts, and start outbound automation.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-3">
           <Button asChild>
-            <Link href="/settings/connections">Manage connections</Link>
+            <Link href="/connections">Manage connections</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/contacts">View contacts</Link>
           </Button>
         </CardContent>
       </Card>

@@ -2,3 +2,8 @@ export * from './organizations';
 export * from './users';
 export * from './organization-members';
 export * from './connections';
+export * from './companies';
+export * from './contacts';
+export * from './contact-identities';
+export * from './contact-activities';
+export * from './relations';

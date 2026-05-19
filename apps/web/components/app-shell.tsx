@@ -16,13 +16,8 @@ import { cn } from '@/lib/utils';
 
 const navItems = [
   { label: 'Dashboard', href: '/dashboard', disabled: false },
-  { label: 'Connections', href: '/settings/connections', disabled: false },
-  {
-    label: 'Contacts',
-    href: '#',
-    disabled: true,
-    tooltip: 'Coming in Phase 2',
-  },
+  { label: 'Connections', href: '/connections', disabled: false },
+  { label: 'Contacts', href: '/contacts', disabled: false },
   {
     label: 'Campaigns',
     href: '#',
@@ -67,6 +62,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         'block rounded-md px-3 py-2 text-sm font-medium transition-colors hover:bg-accent',
                         pathname === item.href ||
                           (item.href !== '/dashboard' &&
+                            item.href !== '#' &&
                             pathname.startsWith(item.href))
                           ? 'bg-secondary'
                           : 'text-muted-foreground',

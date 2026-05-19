@@ -29,6 +29,20 @@
       "when": 1778929712810,
       "tag": "0003_connections_rls",
       "breakpoints": false
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1778929712811,
+      "tag": "0004_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1778929712812,
+      "tag": "0005_contacts_rls",
+      "breakpoints": false
     }
   ]
 }

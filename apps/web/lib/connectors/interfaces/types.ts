@@ -26,18 +26,20 @@ export interface TestResult {
 
 export interface Contact {
   id?: string;
-  email: string;
-  firstName?: string;
-  lastName?: string;
-  company?: string;
-  phone?: string;
-  externalId?: string;
+  email?: string | null;
+  firstName?: string | null;
+  lastName?: string | null;
+  company?: string | null;
+  phone?: string | null;
+  title?: string | null;
+  externalId: string;
+  sourceData?: Record<string, unknown>;
 }
 
 export interface ContactPage {
   contacts: Contact[];
-  nextCursor?: string;
-  total?: number;
+  nextCursor?: string | null;
+  total?: number | null;
 }
 
 export interface Mailbox {
