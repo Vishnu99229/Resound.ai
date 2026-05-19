@@ -42,12 +42,24 @@ export function AddConnectionDialog({
   const [testSuccess, setTestSuccess] = useState<boolean | null>(null);
   const [testMessage, setTestMessage] = useState<string | null>(null);
 
+  const utils = trpc.useUtils();
+
   const providersQuery = trpc.connections.providers.useQuery(undefined, {
     enabled: open,
+    staleTime: 300_000,
   });
 
-  const testMutation = trpc.connections.test.useMutation();
-  const createMutation = trpc.connections.create.useMutation();
+  const testMutation = trpc.connections.test.useMutation({
+    onSuccess: () => {
+      void utils.connections.list.invalidate();
+    },
+  });
+
+  const createMutation = trpc.connections.create.useMutation({
+    onSuccess: () => {
+      void utils.connections.list.invalidate();
+    },
+  });
 
   const providers = providersQuery.data ?? [];
 

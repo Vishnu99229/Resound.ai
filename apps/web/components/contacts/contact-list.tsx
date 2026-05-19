@@ -1,22 +1,18 @@
 'use client';
 
-import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Loader2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
 
 import { ContactSearch } from '@/components/contacts/contact-search';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { TableSkeleton } from '@/components/ui/loading-skeletons';
+import { VirtualList } from '@/components/ui/virtual-list';
+import { useDebounce } from '@/hooks/use-debounce';
+import { STALE } from '@/lib/trpc/query-config';
 import { trpc } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 
 const PROVIDER_COLORS: Record<string, string> = {
   hubspot: 'bg-orange-500',
@@ -38,114 +34,113 @@ function SourceBadge({ provider }: { provider: string }) {
   );
 }
 
+const ROW_HEIGHT = 52;
+
 export function ContactList() {
   const router = useRouter();
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState('');
+  const debouncedSearch = useDebounce(searchInput, 300);
   const pageSize = 25;
 
-  const listQuery = trpc.contacts.list.useQuery({
-    search: search || undefined,
-    page,
-    pageSize,
-  });
+  const listQuery = trpc.contacts.list.useInfiniteQuery(
+    { pageSize, search: debouncedSearch || undefined },
+    {
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+      staleTime: STALE.contacts,
+    },
+  );
 
-  const contacts = listQuery.data?.contacts ?? [];
-  const total = listQuery.data?.total ?? 0;
-  const totalPages = listQuery.data?.totalPages ?? 1;
+  const allContacts = useMemo(
+    () => listQuery.data?.pages.flatMap((p) => p.contacts) ?? [],
+    [listQuery.data],
+  );
+  const total = listQuery.data?.pages[0]?.total ?? 0;
+  const hasNextPage = listQuery.hasNextPage;
+
+  if (listQuery.isLoading) {
+    return <TableSkeleton rows={10} columns={6} />;
+  }
 
   return (
     <div className="space-y-4">
       <ContactSearch
-        value={search}
-        onChange={(v) => {
-          setSearch(v);
-          setPage(1);
-        }}
+        value={searchInput}
+        onChange={setSearchInput}
         total={total}
-        pageSize={pageSize}
+        loadedCount={allContacts.length}
       />
 
-      {listQuery.isLoading && (
-        <div className="flex justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
-      )}
-
-      {!listQuery.isLoading && contacts.length === 0 && (
+      {!listQuery.isLoading && allContacts.length === 0 && (
         <p className="py-12 text-center text-sm text-muted-foreground">
           No contacts yet. Connect a CRM and sync your contacts.
         </p>
       )}
 
-      {contacts.length > 0 && (
+      {allContacts.length > 0 && (
         <>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead className="hidden sm:table-cell">Email</TableHead>
-                <TableHead className="hidden md:table-cell">Company</TableHead>
-                <TableHead className="hidden lg:table-cell">Phone</TableHead>
-                <TableHead>Source</TableHead>
-                <TableHead className="hidden md:table-cell">Updated</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {contacts.map((contact) => {
-                const primarySource =
-                  contact.identities[0]?.connection?.provider ?? 'unknown';
-                return (
-                  <TableRow
-                    key={contact.id}
-                    className="cursor-pointer"
-                    onClick={() => router.push(`/contacts/${contact.id}`)}
-                  >
-                    <TableCell className="font-medium">
-                      {contact.fullName || '—'}
-                    </TableCell>
-                    <TableCell className="hidden sm:table-cell">
-                      {contact.primaryEmail || '—'}
-                    </TableCell>
-                    <TableCell className="hidden md:table-cell">
-                      {contact.company?.name || '—'}
-                    </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      {contact.phone || '—'}
-                    </TableCell>
-                    <TableCell>
-                      <SourceBadge provider={primarySource} />
-                    </TableCell>
-                    <TableCell className="hidden text-muted-foreground md:table-cell">
-                      {new Date(contact.updatedAt).toLocaleDateString()}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-
-          <div className="flex items-center justify-between">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Previous
-            </Button>
-            <span className="text-sm text-muted-foreground">
-              Page {page} of {totalPages}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Next
-            </Button>
+          <div className="hidden border-b pb-2 text-sm font-medium text-muted-foreground md:grid md:grid-cols-[1.5fr_1.5fr_1fr_1fr_0.75fr_0.75fr] md:gap-4">
+            <span>Name</span>
+            <span className="hidden sm:block">Email</span>
+            <span className="hidden md:block">Company</span>
+            <span className="hidden lg:block">Phone</span>
+            <span>Source</span>
+            <span className="hidden md:block">Updated</span>
           </div>
+
+          <VirtualList
+            items={allContacts}
+            estimateSize={ROW_HEIGHT}
+            maxHeight="65vh"
+            renderItem={(contact) => {
+              const primarySource =
+                contact.identities[0]?.connection?.provider ?? 'unknown';
+              return (
+                <div
+                  role="button"
+                  tabIndex={0}
+                  className={cn(
+                    'grid cursor-pointer grid-cols-1 items-center gap-2 border-b px-1 py-3 text-sm transition-colors hover:bg-muted/50',
+                    'md:grid-cols-[1.5fr_1.5fr_1fr_1fr_0.75fr_0.75fr] md:gap-4',
+                  )}
+                  onClick={() => router.push(`/contacts/${contact.id}`)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      router.push(`/contacts/${contact.id}`);
+                    }
+                  }}
+                >
+                  <span className="font-medium">{contact.fullName || '—'}</span>
+                  <span className="text-muted-foreground">
+                    {contact.primaryEmail || '—'}
+                  </span>
+                  <span className="hidden text-muted-foreground md:block">
+                    {contact.company?.name || '—'}
+                  </span>
+                  <span className="hidden text-muted-foreground lg:block">
+                    {contact.phone || '—'}
+                  </span>
+                  <span>
+                    <SourceBadge provider={primarySource} />
+                  </span>
+                  <span className="hidden text-muted-foreground md:block">
+                    {new Date(contact.updatedAt).toLocaleDateString()}
+                  </span>
+                </div>
+              );
+            }}
+          />
+
+          {hasNextPage && (
+            <Button
+              variant="outline"
+              onClick={() => listQuery.fetchNextPage()}
+              disabled={listQuery.isFetchingNextPage}
+            >
+              {listQuery.isFetchingNextPage
+                ? 'Loading...'
+                : `Load more (showing ${allContacts.length} of ${total})`}
+            </Button>
+          )}
         </>
       )}
 

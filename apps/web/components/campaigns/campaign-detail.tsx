@@ -1,40 +1,56 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
 import { CampaignStatsBar } from '@/components/campaigns/campaign-stats';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { DetailSkeleton } from '@/components/ui/loading-skeletons';
+import { VirtualList } from '@/components/ui/virtual-list';
+import { STALE } from '@/lib/trpc/query-config';
 import { trpc } from '@/lib/trpc/client';
+
+const ROW_HEIGHT = 52;
 
 export function CampaignDetail({ campaignId }: { campaignId: string }) {
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const utils = trpc.useUtils();
 
-  const query = trpc.campaigns.byId.useQuery({ id: campaignId });
+  const query = trpc.campaigns.byId.useQuery(
+    { id: campaignId },
+    {
+      staleTime: STALE.campaignDetail,
+      refetchInterval: (q) =>
+        q.state.data?.status === 'active' ? 10_000 : false,
+    },
+  );
+
   const refreshMutation = trpc.campaigns.refreshStats.useMutation({
-    onSuccess: () => utils.campaigns.byId.invalidate({ id: campaignId }),
-  });
-  const pauseMutation = trpc.campaigns.pause.useMutation({
-    onSuccess: () => utils.campaigns.byId.invalidate({ id: campaignId }),
+    onSuccess: (_data, variables) => {
+      void utils.campaigns.byId.invalidate({ id: variables.campaignId });
+      void utils.campaigns.list.invalidate();
+      void utils.contacts.list.invalidate();
+    },
   });
 
+  const pauseMutation = trpc.campaigns.pause.useMutation({
+    onSuccess: (_data, variables) => {
+      void utils.campaigns.byId.invalidate({ id: variables.campaignId });
+      void utils.campaigns.list.invalidate();
+      void utils.campaigns.stats.invalidate();
+    },
+  });
+
+  const contacts = useMemo(() => {
+    const all = query.data?.campaignContacts ?? [];
+    if (statusFilter === 'all') return all;
+    return all.filter((cc) => cc.status === statusFilter);
+  }, [query.data?.campaignContacts, statusFilter]);
+
   if (query.isLoading) {
-    return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <DetailSkeleton />;
   }
 
   if (!query.data) {
@@ -42,10 +58,6 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
   }
 
   const campaign = query.data;
-  const contacts = campaign.campaignContacts.filter((cc) => {
-    if (statusFilter === 'all') return true;
-    return cc.status === statusFilter;
-  });
 
   return (
     <div className="space-y-6">
@@ -89,7 +101,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
 
       <CampaignStatsBar stats={campaign.stats ?? undefined} />
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {['all', 'sent', 'opened', 'replied', 'bounced', 'failed'].map((s) => (
           <Button
             key={s}
@@ -102,30 +114,38 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
         ))}
       </div>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>Name</TableHead>
-            <TableHead>Email</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead>Validation</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {contacts.map((cc) => (
-            <TableRow key={cc.id}>
-              <TableCell>{cc.contact.fullName || '—'}</TableCell>
-              <TableCell>{cc.contact.primaryEmail || '—'}</TableCell>
-              <TableCell>
+      <div className="grid grid-cols-[1fr_1.5fr_0.75fr_0.75fr] gap-2 border-b pb-2 text-sm font-medium text-muted-foreground">
+        <span>Name</span>
+        <span>Email</span>
+        <span>Status</span>
+        <span>Validation</span>
+      </div>
+
+      {contacts.length === 0 ? (
+        <p className="py-8 text-center text-sm text-muted-foreground">
+          No contacts match this filter.
+        </p>
+      ) : (
+        <VirtualList
+          items={contacts}
+          estimateSize={ROW_HEIGHT}
+          maxHeight="60vh"
+          renderItem={(cc) => (
+            <div className="grid grid-cols-[1fr_1.5fr_0.75fr_0.75fr] items-center gap-2 border-b py-3 text-sm">
+              <span>{cc.contact.fullName || '—'}</span>
+              <span className="truncate text-muted-foreground">
+                {cc.contact.primaryEmail || '—'}
+              </span>
+              <span>
                 <Badge variant="outline">{cc.status}</Badge>
-              </TableCell>
-              <TableCell className="text-muted-foreground">
+              </span>
+              <span className="text-muted-foreground">
                 {cc.validationResult ?? '—'}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+              </span>
+            </div>
+          )}
+        />
+      )}
     </div>
   );
 }

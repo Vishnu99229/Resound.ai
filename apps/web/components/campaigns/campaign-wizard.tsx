@@ -1,10 +1,14 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
-import { ContactSelector } from '@/components/campaigns/contact-selector';
+import {
+  ContactSelector,
+  getSelectionCount,
+  type ContactSelection,
+} from '@/components/campaigns/contact-selector';
 import { EmailEditor } from '@/components/campaigns/email-editor';
 import { EspConnectionSelector } from '@/components/campaigns/esp-connection-selector';
 import { ValidationResults } from '@/components/campaigns/validation-results';
@@ -16,6 +20,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { STALE } from '@/lib/trpc/query-config';
 import { trpc } from '@/lib/trpc/client';
 
 const STEPS = ['Name', 'Contacts', 'Email', 'Validate', 'Launch'];
@@ -25,7 +30,10 @@ export function CampaignWizard() {
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [connectionId, setConnectionId] = useState('');
-  const [contactIds, setContactIds] = useState<string[]>([]);
+  const [selection, setSelection] = useState<ContactSelection>({
+    mode: 'ids',
+    contactIds: [],
+  });
   const [subject, setSubject] = useState('Quick question for {{firstName}}');
   const [bodyHtml, setBodyHtml] = useState(
     '<p>Hi {{firstName}},</p><p>I noticed {{company}} is growing — would love to connect.</p>',
@@ -38,28 +46,54 @@ export function CampaignWizard() {
     total: number;
   } | null>(null);
 
-  const connectionsQuery = trpc.connections.list.useQuery();
-  const previewQuery = trpc.contacts.list.useQuery(
-    { page: 1, pageSize: 1 },
-    { enabled: contactIds.length > 0 },
-  );
   const utils = trpc.useUtils();
-  const campaignQuery = trpc.campaigns.byId.useQuery(
-    { id: campaignId! },
-    { enabled: !!campaignId },
+
+  const connectionsQuery = trpc.connections.list.useQuery(undefined, {
+    staleTime: STALE.connections,
+  });
+
+  const previewListQuery = trpc.contacts.list.useInfiniteQuery(
+    { pageSize: 50 },
+    {
+      enabled: getSelectionCount(selection) > 0,
+      staleTime: STALE.contacts,
+      getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
+    },
   );
 
-  const createMutation = trpc.campaigns.create.useMutation();
-  const validateMutation = trpc.campaigns.validateContacts.useMutation();
-  const launchMutation = trpc.campaigns.launch.useMutation();
+  const campaignQuery = trpc.campaigns.byId.useQuery(
+    { id: campaignId! },
+    { enabled: !!campaignId, staleTime: STALE.campaignDetail },
+  );
+
+  const createMutation = trpc.campaigns.create.useMutation({
+    onSuccess: () => {
+      void utils.campaigns.list.invalidate();
+      void utils.campaigns.stats.invalidate();
+      void utils.contacts.stats.invalidate();
+    },
+  });
+
+  const validateMutation = trpc.campaigns.validateContacts.useMutation({
+    onSuccess: (_data, variables) => {
+      void utils.campaigns.byId.invalidate({ id: variables.campaignId });
+    },
+  });
+
+  const launchMutation = trpc.campaigns.launch.useMutation({
+    onSuccess: (_data, variables) => {
+      void utils.campaigns.list.invalidate();
+      void utils.campaigns.byId.invalidate({ id: variables.campaignId });
+      void utils.campaigns.stats.invalidate();
+      void utils.contacts.stats.invalidate();
+    },
+  });
 
   const espConnections =
     connectionsQuery.data?.filter((c) => c.type === 'esp') ?? [];
 
   const step0NextDisabled =
-    !name ||
-    espConnections.length === 0 ||
-    !connectionId;
+    !name || espConnections.length === 0 || !connectionId;
   const step0NextTooltip =
     espConnections.length === 0 || !connectionId
       ? 'Connect an email sender first'
@@ -67,10 +101,19 @@ export function CampaignWizard() {
         ? 'Enter a campaign name'
         : undefined;
 
+  const selectedCount = getSelectionCount(selection);
+
+  const previewContacts = useMemo(
+    () => previewListQuery.data?.pages.flatMap((p) => p.contacts) ?? [],
+    [previewListQuery.data],
+  );
+
   const previewContact =
-    previewQuery.data?.contacts.find((c) => contactIds.includes(c.id)) ??
-    previewQuery.data?.contacts[0] ??
-    null;
+    selection.mode === 'ids'
+      ? previewContacts.find((c) => selection.contactIds.includes(c.id)) ??
+        previewContacts[0] ??
+        null
+      : previewContacts[0] ?? null;
 
   const validationIssues =
     campaignQuery.data?.campaignContacts
@@ -81,15 +124,17 @@ export function CampaignWizard() {
         reason: cc.validationReason || '',
       })) ?? [];
 
+  function buildCreateInput() {
+    const base = { name, connectionId, subject, bodyHtml };
+    if (selection.mode === 'filter') {
+      return { ...base, contactFilter: selection.contactFilter };
+    }
+    return { ...base, contactIds: selection.contactIds };
+  }
+
   async function ensureCampaign() {
     if (campaignId) return campaignId;
-    const created = await createMutation.mutateAsync({
-      name,
-      connectionId,
-      subject,
-      bodyHtml,
-      contactIds,
-    });
+    const created = await createMutation.mutateAsync(buildCreateInput());
     setCampaignId(created.id);
     return created.id;
   }
@@ -98,7 +143,7 @@ export function CampaignWizard() {
     const id = await ensureCampaign();
     const summary = await validateMutation.mutateAsync({ campaignId: id });
     setValidationSummary(summary);
-    if (id) await utils.campaigns.byId.invalidate({ id });
+    void utils.campaigns.byId.invalidate({ id });
   }
 
   async function handleLaunch() {
@@ -143,7 +188,7 @@ export function CampaignWizard() {
       )}
 
       {step === 1 && (
-        <ContactSelector selectedIds={contactIds} onChange={setContactIds} />
+        <ContactSelector selection={selection} onChange={setSelection} />
       )}
 
       {step === 2 && (
@@ -170,7 +215,7 @@ export function CampaignWizard() {
           <h3 className="font-medium">Review</h3>
           <ul className="space-y-1 text-sm text-muted-foreground">
             <li>Name: {name}</li>
-            <li>Contacts: {contactIds.length} selected</li>
+            <li>Contacts: {selectedCount.toLocaleString()} selected</li>
             <li>
               Valid: {validationSummary?.valid ?? '—'} (validate in previous step)
             </li>
@@ -220,7 +265,7 @@ export function CampaignWizard() {
               onClick={() => setStep((s) => s + 1)}
               disabled={
                 (step === 0 && step0NextDisabled) ||
-                (step === 1 && contactIds.length === 0) ||
+                (step === 1 && selectedCount === 0) ||
                 (step === 2 && (!subject || !bodyHtml))
               }
             >

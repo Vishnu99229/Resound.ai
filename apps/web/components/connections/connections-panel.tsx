@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 
 import { AddConnectionDialog } from '@/components/connections/add-connection-dialog';
 import { Badge } from '@/components/ui/badge';
@@ -13,17 +13,37 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { TableSkeleton } from '@/components/ui/loading-skeletons';
 import { SyncButton } from '@/components/connections/sync-button';
 import { getCategoryLabel } from '@/lib/connectors/category-display';
+import { STALE } from '@/lib/trpc/query-config';
 import { trpc } from '@/lib/trpc/client';
 
 export function ConnectionsPanel() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const utils = trpc.useUtils();
 
-  const listQuery = trpc.connections.list.useQuery();
+  const listQuery = trpc.connections.list.useQuery(undefined, {
+    staleTime: STALE.connections,
+  });
+
   const deleteMutation = trpc.connections.delete.useMutation({
-    onSuccess: () => utils.connections.list.invalidate(),
+    onMutate: async ({ id }) => {
+      await utils.connections.list.cancel();
+      const previous = utils.connections.list.getData();
+      utils.connections.list.setData(undefined, (old) =>
+        old?.filter((c) => c.id !== id) ?? [],
+      );
+      return { previous };
+    },
+    onError: (_err, _vars, context) => {
+      if (context?.previous) {
+        utils.connections.list.setData(undefined, context.previous);
+      }
+    },
+    onSettled: () => {
+      void utils.connections.list.invalidate();
+    },
   });
 
   const connections = listQuery.data ?? [];
@@ -44,11 +64,7 @@ export function ConnectionsPanel() {
           </Button>
         </CardHeader>
         <CardContent>
-          {listQuery.isLoading && (
-            <div className="flex justify-center py-8">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
-          )}
+          {listQuery.isLoading && <TableSkeleton rows={4} columns={3} />}
 
           {!listQuery.isLoading && connections.length === 0 && (
             <p className="text-sm text-muted-foreground">
@@ -56,7 +72,7 @@ export function ConnectionsPanel() {
             </p>
           )}
 
-          {connections.length > 0 && (
+          {!listQuery.isLoading && connections.length > 0 && (
             <ul className="divide-y rounded-lg border">
               {connections.map((conn) => (
                 <li
@@ -74,7 +90,9 @@ export function ConnectionsPanel() {
                       <SyncButton connectionId={conn.id} />
                     )}
                     <Badge
-                      variant={conn.status === 'active' ? 'secondary' : 'destructive'}
+                      variant={
+                        conn.status === 'active' ? 'secondary' : 'destructive'
+                      }
                     >
                       {conn.status}
                     </Badge>
@@ -98,7 +116,7 @@ export function ConnectionsPanel() {
       <AddConnectionDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
-        onCreated={() => utils.connections.list.invalidate()}
+        onCreated={() => void utils.connections.list.invalidate()}
       />
     </>
   );

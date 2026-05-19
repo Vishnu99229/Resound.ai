@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, ilike, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, ilike, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import {
@@ -11,68 +11,98 @@ import {
 import { syncContacts } from '@/lib/contacts/sync-service';
 import { orgProcedure, router } from '../init';
 
+const listInputSchema = z.object({
+  cursor: z.string().uuid().optional(),
+  pageSize: z.number().min(1).max(100).default(25),
+  search: z.string().optional(),
+});
+
 export const contactsRouter = router({
-  list: orgProcedure
-    .input(
-      z
-        .object({
-          search: z.string().optional(),
-          page: z.number().min(1).default(1),
-          pageSize: z.number().min(1).max(100).default(25),
-        })
-        .optional(),
-    )
-    .query(async ({ ctx, input }) => {
-      const page = input?.page ?? 1;
-      const pageSize = input?.pageSize ?? 25;
-      const offset = (page - 1) * pageSize;
+  list: orgProcedure.input(listInputSchema.optional()).query(async ({ ctx, input }) => {
+    const pageSize = input?.pageSize ?? 25;
 
-      return ctx.dbAsOrg(async (tx) => {
-        const filters = [eq(contacts.orgId, ctx.orgId)];
+    return ctx.dbAsOrg(async (tx) => {
+      const conditions = [eq(contacts.orgId, ctx.orgId)];
 
-        if (input?.search?.trim()) {
-          const searchTerm = `%${input.search.trim()}%`;
-          filters.push(
+      if (input?.search?.trim()) {
+        const searchTerm = `%${input.search.trim()}%`;
+        conditions.push(
+          or(
+            ilike(contacts.fullName, searchTerm),
+            ilike(contacts.primaryEmail, searchTerm),
+            ilike(contacts.phone, searchTerm),
+          )!,
+        );
+      }
+
+      if (input?.cursor) {
+        const cursorRow = await tx.query.contacts.findFirst({
+          where: eq(contacts.id, input.cursor),
+          columns: { updatedAt: true, id: true },
+        });
+        if (cursorRow) {
+          conditions.push(
             or(
-              ilike(contacts.fullName, searchTerm),
-              ilike(contacts.primaryEmail, searchTerm),
-              ilike(contacts.phone, searchTerm),
+              lt(contacts.updatedAt, cursorRow.updatedAt),
+              and(
+                eq(contacts.updatedAt, cursorRow.updatedAt),
+                gt(contacts.id, cursorRow.id),
+              ),
             )!,
           );
         }
+      }
 
-        const whereClause = and(...filters);
+      const whereClause = and(...conditions);
 
-        const [rows, countResult] = await Promise.all([
-          tx.query.contacts.findMany({
-            where: whereClause,
+      const rows = await tx.query.contacts.findMany({
+        where: whereClause,
+        with: {
+          company: {
+            columns: { id: true, name: true },
+          },
+          identities: {
+            columns: { id: true, connectionId: true },
             with: {
-              company: true,
-              identities: {
-                with: { connection: true },
+              connection: {
+                columns: { provider: true },
               },
             },
-            orderBy: [desc(contacts.updatedAt)],
-            limit: pageSize,
-            offset,
-          }),
-          tx
-            .select({ count: sql<number>`count(*)::int` })
-            .from(contacts)
-            .where(whereClause),
-        ]);
-
-        const total = countResult[0]?.count ?? 0;
-
-        return {
-          contacts: rows,
-          total,
-          page,
-          pageSize,
-          totalPages: Math.ceil(total / pageSize),
-        };
+          },
+        },
+        orderBy: [desc(contacts.updatedAt), asc(contacts.id)],
+        limit: pageSize + 1,
+        columns: {
+          id: true,
+          fullName: true,
+          firstName: true,
+          lastName: true,
+          primaryEmail: true,
+          phone: true,
+          title: true,
+          status: true,
+          updatedAt: true,
+          companyId: true,
+        },
       });
-    }),
+
+      const hasMore = rows.length > pageSize;
+      const items = hasMore ? rows.slice(0, pageSize) : rows;
+      const nextCursor = hasMore ? items[items.length - 1]?.id : null;
+
+      const [countResult] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(contacts)
+        .where(whereClause);
+
+      return {
+        contacts: items,
+        nextCursor,
+        hasMore,
+        total: countResult?.count ?? 0,
+      };
+    });
+  }),
 
   byId: orgProcedure
     .input(z.object({ id: z.string().uuid() }))

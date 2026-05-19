@@ -57,6 +57,13 @@
       "when": 1778929712814,
       "tag": "0007_campaigns_rls",
       "breakpoints": false
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1778929712815,
+      "tag": "0008_performance_indexes",
+      "breakpoints": false
     }
   ]
 }

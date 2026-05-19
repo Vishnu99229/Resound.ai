@@ -1,5 +1,5 @@
 import { TRPCError } from '@trpc/server';
-import { desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, lt, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { campaigns } from '@resound/db/schema';
@@ -13,14 +13,45 @@ import {
   refreshCampaignStats,
   validateCampaignContacts,
 } from '@/lib/campaigns/campaign-service';
+import { resolveContactIds } from '@/lib/contacts/resolve-contact-selection';
 import { orgProcedure, router } from '../init';
 
+const listInputSchema = z.object({
+  cursor: z.string().uuid().optional(),
+  pageSize: z.number().min(1).max(100).default(25),
+});
+
 export const campaignsRouter = router({
-  list: orgProcedure.query(async ({ ctx }) => {
-    return ctx.dbAsOrg((tx) =>
-      tx.query.campaigns.findMany({
-        where: eq(campaigns.orgId, ctx.orgId),
-        orderBy: [desc(campaigns.createdAt)],
+  list: orgProcedure.input(listInputSchema.optional()).query(async ({ ctx, input }) => {
+    const pageSize = input?.pageSize ?? 25;
+
+    return ctx.dbAsOrg(async (tx) => {
+      const conditions = [eq(campaigns.orgId, ctx.orgId)];
+
+      if (input?.cursor) {
+        const cursorRow = await tx.query.campaigns.findFirst({
+          where: eq(campaigns.id, input.cursor),
+          columns: { createdAt: true, id: true },
+        });
+        if (cursorRow) {
+          conditions.push(
+            or(
+              lt(campaigns.createdAt, cursorRow.createdAt),
+              and(
+                eq(campaigns.createdAt, cursorRow.createdAt),
+                gt(campaigns.id, cursorRow.id),
+              ),
+            )!,
+          );
+        }
+      }
+
+      const whereClause = and(...conditions);
+
+      const rows = await tx.query.campaigns.findMany({
+        where: whereClause,
+        orderBy: [desc(campaigns.createdAt), asc(campaigns.id)],
+        limit: pageSize + 1,
         columns: {
           id: true,
           name: true,
@@ -32,8 +63,24 @@ export const campaignsRouter = router({
           createdAt: true,
           updatedAt: true,
         },
-      }),
-    );
+      });
+
+      const hasMore = rows.length > pageSize;
+      const items = hasMore ? rows.slice(0, pageSize) : rows;
+      const nextCursor = hasMore ? items[items.length - 1]?.id : null;
+
+      const [countResult] = await tx
+        .select({ count: sql<number>`count(*)::int` })
+        .from(campaigns)
+        .where(eq(campaigns.orgId, ctx.orgId));
+
+      return {
+        campaigns: items,
+        nextCursor,
+        hasMore,
+        total: countResult?.count ?? 0,
+      };
+    });
   }),
 
   byId: orgProcedure
@@ -65,17 +112,52 @@ export const campaignsRouter = router({
 
   create: orgProcedure
     .input(
-      z.object({
-        name: z.string().min(1).max(200),
-        connectionId: z.string().uuid(),
-        subject: z.string().min(1),
-        bodyHtml: z.string().min(1),
-        bodyText: z.string().optional(),
-        contactIds: z.array(z.string().uuid()).min(1),
-      }),
+      z
+        .object({
+          name: z.string().min(1).max(200),
+          connectionId: z.string().uuid(),
+          subject: z.string().min(1),
+          bodyHtml: z.string().min(1),
+          bodyText: z.string().optional(),
+          contactIds: z.array(z.string().uuid()).optional(),
+          contactFilter: z
+            .object({
+              search: z.string().optional(),
+            })
+            .optional(),
+        })
+        .refine(
+          (v) =>
+            (v.contactIds?.length ?? 0) > 0 ||
+            v.contactFilter !== undefined,
+          { message: 'Select contacts or use a bulk filter' },
+        ),
     )
     .mutation(async ({ ctx, input }) => {
-      return createCampaign(ctx.orgId, input);
+      const resolvedContactIds = await ctx.dbAsOrg((tx) =>
+        resolveContactIds(
+          tx,
+          ctx.orgId,
+          input.contactIds,
+          input.contactFilter,
+        ),
+      );
+
+      if (resolvedContactIds.length === 0) {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: 'No contacts match the selection',
+        });
+      }
+
+      return createCampaign(ctx.orgId, {
+        name: input.name,
+        connectionId: input.connectionId,
+        subject: input.subject,
+        bodyHtml: input.bodyHtml,
+        bodyText: input.bodyText,
+        contactIds: resolvedContactIds,
+      });
     }),
 
   validateContacts: orgProcedure

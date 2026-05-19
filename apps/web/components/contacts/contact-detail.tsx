@@ -1,10 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { DetailSkeleton } from '@/components/ui/loading-skeletons';
+import { STALE } from '@/lib/trpc/query-config';
 import {
   Card,
   CardContent,
@@ -15,14 +17,13 @@ import {
 import { trpc } from '@/lib/trpc/client';
 
 export function ContactDetail({ contactId }: { contactId: string }) {
-  const contactQuery = trpc.contacts.byId.useQuery({ id: contactId });
+  const contactQuery = trpc.contacts.byId.useQuery(
+    { id: contactId },
+    { staleTime: STALE.contactDetail },
+  );
 
   if (contactQuery.isLoading) {
-    return (
-      <div className="flex justify-center py-12">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <DetailSkeleton />;
   }
 
   if (contactQuery.error || !contactQuery.data) {
