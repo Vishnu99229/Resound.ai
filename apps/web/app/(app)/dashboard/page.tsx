@@ -12,14 +12,15 @@ import { createCaller } from '@/lib/trpc/server';
 
 export default async function DashboardPage() {
   const caller = await createCaller();
-  const [org, contactStats] = await Promise.all([
+  const [org, contactStats, campaignStats] = await Promise.all([
     caller.org.current(),
     caller.contacts.stats(),
+    caller.campaigns.stats(),
   ]);
 
   const stats = [
     { label: 'Contacts', value: String(contactStats.totalContacts) },
-    { label: 'Active campaigns', value: '0' },
+    { label: 'Active campaigns', value: String(campaignStats.activeCampaigns) },
     { label: 'Meetings booked', value: '0' },
   ];
 
@@ -38,6 +39,9 @@ export default async function DashboardPage() {
           </Button>
           <Button asChild variant="outline">
             <Link href="/contacts">View contacts</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href="/campaigns">Campaigns</Link>
           </Button>
         </CardContent>
       </Card>

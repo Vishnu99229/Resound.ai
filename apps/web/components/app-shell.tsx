@@ -14,16 +14,16 @@ import {
 import { TRPCProvider } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
 
-const navItems = [
+const navItems: {
+  label: string;
+  href: string;
+  disabled: boolean;
+  tooltip?: string;
+}[] = [
   { label: 'Dashboard', href: '/dashboard', disabled: false },
   { label: 'Connections', href: '/connections', disabled: false },
   { label: 'Contacts', href: '/contacts', disabled: false },
-  {
-    label: 'Campaigns',
-    href: '#',
-    disabled: true,
-    tooltip: 'Coming in Phase 3',
-  },
+  { label: 'Campaigns', href: '/campaigns', disabled: false },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -52,7 +52,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                           {item.label}
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent>{item.tooltip}</TooltipContent>
+                      <TooltipContent>
+                        {item.tooltip ?? 'Coming soon'}
+                      </TooltipContent>
                     </Tooltip>
                   ) : (
                     <Link

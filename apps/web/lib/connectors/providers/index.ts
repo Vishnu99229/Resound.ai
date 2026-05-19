@@ -1,6 +1,7 @@
 import type { BaseConnector } from '../interfaces/base';
 import type { ConnectionType, CredentialField } from '../interfaces/types';
 import { HubSpotConnector } from './hubspot';
+import { SmartleadConnector } from './smartlead';
 import { MockCalendarConnector } from './mock-calendar';
 import { MockCrmConnector } from './mock-crm';
 import { MockEspConnector } from './mock-esp';
@@ -50,6 +51,23 @@ export const PROVIDER_REGISTRY: Record<string, ProviderDefinition> = {
       },
     ],
     factory: () => new HubSpotConnector(),
+  },
+  smartlead: {
+    name: 'smartlead',
+    displayName: 'Smartlead',
+    type: 'esp',
+    description:
+      'Connect your Smartlead account to send cold email campaigns at scale.',
+    credentialFields: [
+      {
+        name: 'apiKey',
+        label: 'API Key',
+        type: 'password',
+        required: true,
+        placeholder: 'Your Smartlead API key',
+      },
+    ],
+    factory: () => new SmartleadConnector(),
   },
   'mock-esp': {
     name: 'mock-esp',

@@ -6,4 +6,8 @@ export * from './companies';
 export * from './contacts';
 export * from './contact-identities';
 export * from './contact-activities';
+export * from './campaigns';
+export * from './campaign-contacts';
+export * from './email-validations';
+export * from './messages';
 export * from './relations';

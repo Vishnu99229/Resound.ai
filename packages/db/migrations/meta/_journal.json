@@ -43,6 +43,20 @@
       "when": 1778929712812,
       "tag": "0005_contacts_rls",
       "breakpoints": false
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1778929712813,
+      "tag": "0006_campaigns",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1778929712814,
+      "tag": "0007_campaigns_rls",
+      "breakpoints": false
     }
   ]
 }
