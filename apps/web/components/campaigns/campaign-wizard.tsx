@@ -6,10 +6,16 @@ import { Loader2 } from 'lucide-react';
 
 import { ContactSelector } from '@/components/campaigns/contact-selector';
 import { EmailEditor } from '@/components/campaigns/email-editor';
+import { EspConnectionSelector } from '@/components/campaigns/esp-connection-selector';
 import { ValidationResults } from '@/components/campaigns/validation-results';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { trpc } from '@/lib/trpc/client';
 
 const STEPS = ['Name', 'Contacts', 'Email', 'Validate', 'Launch'];
@@ -49,6 +55,17 @@ export function CampaignWizard() {
 
   const espConnections =
     connectionsQuery.data?.filter((c) => c.type === 'esp') ?? [];
+
+  const step0NextDisabled =
+    !name ||
+    espConnections.length === 0 ||
+    !connectionId;
+  const step0NextTooltip =
+    espConnections.length === 0 || !connectionId
+      ? 'Connect an email sender first'
+      : !name
+        ? 'Enter a campaign name'
+        : undefined;
 
   const previewContact =
     previewQuery.data?.contacts.find((c) => contactIds.includes(c.id)) ??
@@ -116,22 +133,12 @@ export function CampaignWizard() {
               placeholder="Q2 outbound"
             />
           </div>
-          <div className="space-y-2">
-            <Label htmlFor="connection">Email sender</Label>
-            <select
-              id="connection"
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-              value={connectionId}
-              onChange={(e) => setConnectionId(e.target.value)}
-            >
-              <option value="">Select connection...</option>
-              {espConnections.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.displayName} ({c.provider})
-                </option>
-              ))}
-            </select>
-          </div>
+          <EspConnectionSelector
+            connections={espConnections}
+            value={connectionId}
+            onChange={setConnectionId}
+            isLoading={connectionsQuery.isLoading}
+          />
         </div>
       )}
 
@@ -191,19 +198,35 @@ export function CampaignWizard() {
         >
           Back
         </Button>
-        {step < 4 && (
-          <Button
-            type="button"
-            onClick={() => setStep((s) => s + 1)}
-            disabled={
-              (step === 0 && (!name || !connectionId)) ||
-              (step === 1 && contactIds.length === 0) ||
-              (step === 2 && (!subject || !bodyHtml))
-            }
-          >
-            Next
-          </Button>
-        )}
+        {step < 4 &&
+          (step === 0 && step0NextTooltip ? (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span className="inline-flex">
+                  <Button
+                    type="button"
+                    onClick={() => setStep((s) => s + 1)}
+                    disabled={step0NextDisabled}
+                  >
+                    Next
+                  </Button>
+                </span>
+              </TooltipTrigger>
+              <TooltipContent>{step0NextTooltip}</TooltipContent>
+            </Tooltip>
+          ) : (
+            <Button
+              type="button"
+              onClick={() => setStep((s) => s + 1)}
+              disabled={
+                (step === 0 && step0NextDisabled) ||
+                (step === 1 && contactIds.length === 0) ||
+                (step === 2 && (!subject || !bodyHtml))
+              }
+            >
+              Next
+            </Button>
+          ))}
       </div>
     </div>
   );
