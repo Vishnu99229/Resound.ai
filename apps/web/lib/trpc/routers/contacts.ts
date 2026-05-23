@@ -9,7 +9,7 @@ import {
 } from '@resound/db/schema';
 
 import { syncContacts } from '@/lib/contacts/sync-service';
-import { orgProcedure, router } from '../init';
+import { heavyProcedure, rateLimitedProcedure, router } from '../init';
 
 const listInputSchema = z.object({
   cursor: z.string().uuid().optional(),
@@ -18,7 +18,9 @@ const listInputSchema = z.object({
 });
 
 export const contactsRouter = router({
-  list: orgProcedure.input(listInputSchema.optional()).query(async ({ ctx, input }) => {
+  list: rateLimitedProcedure
+    .input(listInputSchema.optional())
+    .query(async ({ ctx, input }) => {
     const pageSize = input?.pageSize ?? 25;
 
     return ctx.dbAsOrg(async (tx) => {
@@ -104,7 +106,7 @@ export const contactsRouter = router({
     });
   }),
 
-  byId: orgProcedure
+  byId: rateLimitedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       return ctx.dbAsOrg(async (tx) => {
@@ -133,7 +135,7 @@ export const contactsRouter = router({
       });
     }),
 
-  stats: orgProcedure.query(async ({ ctx }) => {
+  stats: rateLimitedProcedure.query(async ({ ctx }) => {
     return ctx.dbAsOrg(async (tx) => {
       const [contactCount] = await tx
         .select({ count: sql<number>`count(*)::int` })
@@ -152,7 +154,7 @@ export const contactsRouter = router({
     });
   }),
 
-  sync: orgProcedure
+  sync: heavyProcedure
     .input(z.object({ connectionId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       return syncContacts(input.connectionId, ctx.orgId);

@@ -14,7 +14,7 @@ import {
   validateCampaignContacts,
 } from '@/lib/campaigns/campaign-service';
 import { resolveContactIds } from '@/lib/contacts/resolve-contact-selection';
-import { orgProcedure, router } from '../init';
+import { heavyProcedure, rateLimitedProcedure, router } from '../init';
 
 const listInputSchema = z.object({
   cursor: z.string().uuid().optional(),
@@ -22,7 +22,9 @@ const listInputSchema = z.object({
 });
 
 export const campaignsRouter = router({
-  list: orgProcedure.input(listInputSchema.optional()).query(async ({ ctx, input }) => {
+  list: rateLimitedProcedure
+    .input(listInputSchema.optional())
+    .query(async ({ ctx, input }) => {
     const pageSize = input?.pageSize ?? 25;
 
     return ctx.dbAsOrg(async (tx) => {
@@ -83,7 +85,7 @@ export const campaignsRouter = router({
     });
   }),
 
-  byId: orgProcedure
+  byId: rateLimitedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       return ctx.dbAsOrg(async (tx) => {
@@ -110,7 +112,7 @@ export const campaignsRouter = router({
       });
     }),
 
-  create: orgProcedure
+  create: rateLimitedProcedure
     .input(
       z
         .object({
@@ -160,39 +162,39 @@ export const campaignsRouter = router({
       });
     }),
 
-  validateContacts: orgProcedure
+  validateContacts: heavyProcedure
     .input(z.object({ campaignId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       return validateCampaignContacts(input.campaignId, ctx.orgId);
     }),
 
-  launch: orgProcedure
+  launch: heavyProcedure
     .input(z.object({ campaignId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       return launchCampaign(input.campaignId, ctx.orgId);
     }),
 
-  refreshStats: orgProcedure
+  refreshStats: rateLimitedProcedure
     .input(z.object({ campaignId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       return refreshCampaignStats(input.campaignId, ctx.orgId);
     }),
 
-  pause: orgProcedure
+  pause: rateLimitedProcedure
     .input(z.object({ campaignId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       await pauseCampaign(input.campaignId, ctx.orgId);
       return { success: true };
     }),
 
-  delete: orgProcedure
+  delete: rateLimitedProcedure
     .input(z.object({ campaignId: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       await deleteCampaign(input.campaignId, ctx.orgId);
       return { success: true };
     }),
 
-  stats: orgProcedure.query(async ({ ctx }) => {
+  stats: rateLimitedProcedure.query(async ({ ctx }) => {
     const activeCampaigns = await getActiveCampaignCount(ctx.orgId);
     return { activeCampaigns };
   }),

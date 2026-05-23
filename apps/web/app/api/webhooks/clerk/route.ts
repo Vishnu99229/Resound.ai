@@ -9,6 +9,9 @@ import {
   organizations,
   users,
 } from '@resound/db/schema';
+import { webhookLogger } from '@/lib/logger';
+import { withTiming } from '@/lib/middleware/timing';
+import { rateLimiters, withRateLimitFallback } from '@/lib/rate-limit';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -165,10 +168,21 @@ async function deleteMembership(data: Record<string, unknown>) {
     );
 }
 
-export async function POST(req: Request) {
+async function handler(req: Request): Promise<Response> {
   const webhookSecret = process.env.CLERK_WEBHOOK_SECRET?.trim();
   if (!webhookSecret) {
     return new Response('Missing CLERK_WEBHOOK_SECRET', { status: 500 });
+  }
+
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    'unknown';
+  const allowed = await withRateLimitFallback(() =>
+    rateLimiters.webhook.limit(ip),
+  );
+  if (!allowed) {
+    return new Response('Rate limited', { status: 429 });
   }
 
   const payload = await req.text();
@@ -226,9 +240,18 @@ export async function POST(req: Request) {
       break;
     }
   } catch (error) {
-    console.error('[webhook] handler error', evt.type, error);
+    webhookLogger.error(
+      {
+        eventType: evt.type,
+        error: error instanceof Error ? error.message : String(error),
+      },
+      'Clerk webhook handler failed',
+    );
     return new Response('Webhook handler failed', { status: 500 });
   }
 
+  webhookLogger.info({ eventType: evt.type }, 'Clerk webhook processed');
   return new Response('ok', { status: 200 });
 }
+
+export const POST = withTiming(handler);

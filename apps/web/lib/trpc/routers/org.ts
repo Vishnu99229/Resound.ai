@@ -2,10 +2,10 @@ import { eq } from 'drizzle-orm';
 import { TRPCError } from '@trpc/server';
 
 import { organizations } from '@resound/db/schema';
-import { orgProcedure, router } from '../init';
+import { rateLimitedProcedure, router } from '../init';
 
 export const orgRouter = router({
-  current: orgProcedure.query(async ({ ctx }) => {
+  current: rateLimitedProcedure.query(async ({ ctx }) => {
     const org = await ctx.db.query.organizations.findFirst({
       columns: {
         id: true,

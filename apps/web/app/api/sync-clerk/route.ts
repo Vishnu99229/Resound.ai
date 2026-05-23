@@ -7,6 +7,8 @@ import {
   organizations,
   users,
 } from '@resound/db/schema';
+import { withTiming } from '@/lib/middleware/timing';
+import { rateLimiters, withRateLimitFallback } from '@/lib/rate-limit';
 
 function normalizeClerkRole(role: string): 'owner' | 'admin' | 'member' {
   if (role.includes('owner') || role === 'org:creator') return 'owner';
@@ -15,7 +17,7 @@ function normalizeClerkRole(role: string): 'owner' | 'admin' | 'member' {
 }
 
 /** Dev fallback: pull users/orgs/memberships from Clerk when webhooks cannot reach localhost. */
-export async function POST(req: Request) {
+async function handler(req: Request): Promise<Response> {
   if (process.env.NODE_ENV === 'production') {
     return new Response('Not found', { status: 404 });
   }
@@ -24,6 +26,17 @@ export async function POST(req: Request) {
   const secretKey = process.env.CLERK_SECRET_KEY;
   if (!secretKey || authHeader !== `Bearer ${secretKey}`) {
     return new Response('Unauthorized', { status: 401 });
+  }
+
+  const ip =
+    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+    req.headers.get('x-real-ip') ||
+    'unknown';
+  const allowed = await withRateLimitFallback(() =>
+    rateLimiters.public.limit(ip),
+  );
+  if (!allowed) {
+    return new Response('Rate limited', { status: 429 });
   }
 
   const client = await clerkClient();
@@ -111,3 +124,5 @@ export async function POST(req: Request) {
 
   return Response.json({ synced: true });
 }
+
+export const POST = withTiming(handler);

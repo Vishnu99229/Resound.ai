@@ -3,7 +3,16 @@ import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from './schema';
 
-const queryClient = postgres(process.env.DATABASE_URL!, { max: 10 });
+const isProd = process.env.NODE_ENV === 'production';
+
+const queryClient = postgres(process.env.DATABASE_URL!, {
+  max: isProd ? 20 : 5,
+  idle_timeout: 20,
+  max_lifetime: 60 * 30,
+  connect_timeout: 10,
+  prepare: false,
+});
+
 export const db = drizzle(queryClient, { schema });
 
 export async function withOrgContext<T>(

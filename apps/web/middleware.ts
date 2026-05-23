@@ -1,5 +1,5 @@
 import { clerkMiddleware, createRouteMatcher } from '@clerk/nextjs/server';
-import { NextResponse } from 'next/server';
+import { NextResponse, type NextRequest } from 'next/server';
 
 const isProtected = createRouteMatcher([
   '/dashboard(.*)',
@@ -7,7 +7,16 @@ const isProtected = createRouteMatcher([
   '/api/trpc(.*)',
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
+const isPublicInfra = createRouteMatcher([
+  '/api/health',
+  '/api/webhooks(.*)',
+]);
+
+export default clerkMiddleware(async (auth, req: NextRequest) => {
+  if (isPublicInfra(req)) {
+    return NextResponse.next();
+  }
+
   if (isProtected(req)) await auth.protect();
 
   const requestHeaders = new Headers(req.headers);

@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { withOrgContext } from '@resound/db';
 import { connections, contactActivities, contacts } from '@resound/db/schema';
 
+import { syncLogger } from '@/lib/logger';
 import { ConnectorHub } from '../connectors/hub';
 import type { CRMConnector } from '../connectors/interfaces/crm';
 import { resolveCompany } from './company-resolver';
@@ -34,6 +35,8 @@ export async function syncContacts(
     status: 'syncing',
   };
 
+  const startedAt = Date.now();
+
   try {
     const { connector, connection } = await ConnectorHub.getConnector(
       connectionId,
@@ -45,6 +48,11 @@ export async function syncContacts(
     }
 
     const crmConnector = connector as CRMConnector;
+
+    syncLogger.info(
+      { connectionId, orgId, provider: connection.provider },
+      'Starting contact sync',
+    );
 
     try {
       progress.total = await crmConnector.getContactCount();
@@ -111,9 +119,14 @@ export async function syncContacts(
           });
         } catch (error) {
           progress.errors++;
-          console.error(
-            `Error syncing contact ${sourceContact.externalId}:`,
-            error,
+          syncLogger.error(
+            {
+              connectionId,
+              orgId,
+              externalId: sourceContact.externalId,
+              error: error instanceof Error ? error.message : String(error),
+            },
+            'Error syncing contact',
           );
         }
 
@@ -142,12 +155,34 @@ export async function syncContacts(
     });
 
     progress.status = 'completed';
+    syncLogger.info(
+      {
+        connectionId,
+        orgId,
+        processed: progress.processed,
+        created: progress.created,
+        updated: progress.updated,
+        errors: progress.errors,
+        durationMs: Date.now() - startedAt,
+      },
+      'Contact sync completed',
+    );
     onProgress?.(progress);
     return progress;
   } catch (error) {
     progress.status = 'error';
     progress.errorMessage =
       error instanceof Error ? error.message : 'Unknown sync error';
+
+    syncLogger.error(
+      {
+        connectionId,
+        orgId,
+        durationMs: Date.now() - startedAt,
+        error: progress.errorMessage,
+      },
+      'Contact sync failed',
+    );
 
     try {
       await withOrgContext(orgId, async (tx) => {

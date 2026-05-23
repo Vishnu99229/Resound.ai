@@ -9,12 +9,12 @@ import {
   decryptCredentials,
   encryptCredentials,
 } from '@/lib/connectors/crypto';
-import { orgProcedure, router } from '../init';
+import { rateLimitedProcedure, router } from '../init';
 
 const credentialsSchema = z.record(z.string());
 
 export const connectionsRouter = router({
-  list: orgProcedure.query(async ({ ctx }) => {
+  list: rateLimitedProcedure.query(async ({ ctx }) => {
     return ctx.dbAsOrg((db) =>
       db.query.connections.findMany({
         columns: {
@@ -33,7 +33,7 @@ export const connectionsRouter = router({
     );
   }),
 
-  providers: orgProcedure.query(() => {
+  providers: rateLimitedProcedure.query(() => {
     return getAllProviders().map((p) => ({
       name: p.name,
       displayName: p.displayName,
@@ -43,7 +43,7 @@ export const connectionsRouter = router({
     }));
   }),
 
-  test: orgProcedure
+  test: rateLimitedProcedure
     .input(
       z.object({
         provider: z.string(),
@@ -64,7 +64,7 @@ export const connectionsRouter = router({
       return connector.testConnection();
     }),
 
-  create: orgProcedure
+  create: rateLimitedProcedure
     .input(
       z.object({
         provider: z.string(),
@@ -119,7 +119,7 @@ export const connectionsRouter = router({
       return row;
     }),
 
-  delete: orgProcedure
+  delete: rateLimitedProcedure
     .input(z.object({ id: z.string().uuid() }))
     .mutation(async ({ ctx, input }) => {
       const deleted = await ctx.dbAsOrg((db) =>
@@ -140,7 +140,7 @@ export const connectionsRouter = router({
     }),
 
   /** Server-only: load connector with decrypted credentials for an org connection */
-  getConnectorForConnection: orgProcedure
+  getConnectorForConnection: rateLimitedProcedure
     .input(z.object({ connectionId: z.string().uuid() }))
     .query(async ({ ctx, input }) => {
       const row = await ctx.dbAsOrg((db) =>
